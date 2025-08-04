@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Jeopardy Game</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #0d1b2a; /* Darker blue */
+            color: white;
+            margin: 20px;
+            text-align: center;
+        }
+
+        h1 {
+            color: #ffc300; /* Gold */
+        }
+
+        .game-board {
+            display: grid;
+            gap: 5px;
+            max-width: 1200px;
+            margin: 20px auto;
+            /* NEW: Grid rows are now defined for a more stable layout */
+            grid-template-rows: auto repeat(5, 1fr);
+        }
+
+        .category, .clue {
+            background: #415a77; /* Muted blue */
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            font-weight: bold;
+            border-radius: 5px;
+            position: relative;
+        }
+
+        .category {
+            background: #1b263b; /* Even darker blue for header */
+            font-size: 1.1em;
+            flex-direction: column;
+            gap: 10px;
+            min-height: 100px;
+        }
+
+        .clue {
+            background: #415a77;
+            font-size: 2em;
+            color: #ffc300; /* Gold for value */
+            cursor: pointer;
+            transition: transform 0.2s, background-color 0.3s;
+            min-height: 120px;
+        }
+
+        .clue:hover {
+            transform: scale(1.03);
+            background: #778da9;
+        }
+
+        /* NEW: Styles for the clue's content (question/answer) */
+        .clue .clue-content {
+            font-size: 0.5em; /* Smaller font for Q&A text */
+            color: white;
+            font-weight: normal;
+        }
+
+        /* NEW: Style for answered clues */
+        .clue.answered {
+            background: #2a3a4e;
+            color: #555;
+            cursor: default;
+        }
+        .clue.answered:hover {
+            transform: none;
+        }
+
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal-content {
+            background: #e0e1dd;
+            padding: 30px;
+            border-radius: 10px;
+            color: #0d1b2a;
+            min-width: 400px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        input, textarea {
+            width: calc(100% - 24px);
+            padding: 10px;
+            margin: 10px 0;
+            border: 2px solid #415a77;
+            border-radius: 5px;
+            font-size: 1em;
+        }
+
+        button {
+            background: #ffc300;
+            border: none;
+            padding: 10px 20px;
+            color: #0d1b2a;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background: #ffd60a;
+        }
+
+        .delete-btn {
+            background: #e5383b;
+            color: white;
+        }
+        .delete-btn:hover {
+            background: #f85e61;
+        }
+
+
+        /* NEW: Styles for the small edit buttons that appear on hover */
+        .edit-controls {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            display: none; /* Hidden by default */
+            gap: 5px;
+            z-index: 10;
+        }
+
+        .clue:hover .edit-controls {
+            display: flex; /* Show on hover of the parent .clue */
+        }
+        .clue.answered:hover .edit-controls {
+            display: none; /* Keep hidden if answered */
+        }
+
+        .edit-controls button {
+            padding: 5px 8px;
+            font-size: 0.8em;
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>Jeopardy! Board Editor</h1>
+    <div class="game-board" id="game-board"></div>
+
+    <div id="edit-modal" class="modal">
+        <div class="modal-content">
+            <h2>Edit Clue</h2>
+            <textarea id="question-input" placeholder="Question" rows="4"></textarea>
+            <input type="text" id="answer-input" placeholder="Answer">
+            <div>
+                <button id="save-edit-btn">Save</button>
+                <button id="cancel-edit-btn" class="delete-btn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentEdit = { categoryIndex: null, value: null };
+        const gameData = [
+            {
+                category: "SCIENCE",
+                clues: [
+                    { value: 100, question: "This is the chemical symbol for water.", answer: "What is H₂O?" },
+                    { value: 200, question: "At sea level, water boils at 212 degrees on this scale.", answer: "What is Fahrenheit?" },
+                    { value: 300, question: "This is the study of living organisms.", answer: "What is Biology?" },
+                    { value: 400, question: "This planet is known as the Red Planet.", answer: "What is Mars?" },
+                    { value: 500, question: "This is the hardest natural substance on Earth.", answer: "What is a diamond?" }
+                ]
+            },
+            {
+                category: "HISTORY",
+                clues: [
+                    { value: 100, question: "He was the first U.S. President.", answer: "Who is George Washington?" },
+                    { value: 200, question: "The American Declaration of Independence was signed in this year.", answer: "What is 1776?" },
+                    { value: 300, question: "The ancient city of Rome was built on this many hills.", answer: "What are seven?" },
+                    { value: 400, question: "The Berlin Wall fell in this year, marking a pivotal moment in the Cold War.", answer: "What is 1989?" },
+                    { value: 500, question: "The Hundred Years' War was primarily fought between England and this country.", answer: "What is France?" }
+                ]
+            },
+            {
+                category: "LITERATURE",
+                clues: [
+                    { value: 100, question: "'Call me Ishmael' is the opening line from this novel by Herman Melville.", answer: "What is Moby-Dick?" },
+                    { value: 200, question: "This British playwright wrote 'Romeo and Juliet' and 'Hamlet'.", answer: "Who is William Shakespeare?" },
+                    { value: 300, question: "The 'Harry Potter' series was written by this author.", answer: "Who is J.K. Rowling?" },
+                    { value: 400, question: "In 'The Lord of the Rings', the hobbit Frodo must destroy this object.", answer: "What is the One Ring?" },
+                    { value: 500, question: "'It was the best of times, it was the worst of times' is the famous opener from this Charles Dickens novel.", answer: "What is A Tale of Two Cities?" }
+                ]
+            }
+        ];
+
+        // NEW: Centralized reference to DOM elements
+        const boardElement = document.getElementById('game-board');
+        const modalElement = document.getElementById('edit-modal');
+        const questionInput = document.getElementById('question-input');
+        const answerInput = document.getElementById('answer-input');
+
+        // CHANGED: This function now builds the board row-by-row for a correct grid layout.
+        function renderBoard() {
+            boardElement.innerHTML = '';
+            // NEW: Dynamically set the number of grid columns based on data.
+            boardElement.style.gridTemplateColumns = `repeat(${gameData.length}, 1fr)`;
+
+            // First, render all the category headers
+            gameData.forEach((categoryData, catIndex) => {
+                const categoryCell = document.createElement('div');
+                categoryCell.className = 'category';
+                
+                const categoryTitle = document.createElement('span');
+                categoryTitle.textContent = categoryData.category;
+
+                const editCatButton = document.createElement('button');
+                editCatButton.textContent = 'Edit';
+                editCatButton.addEventListener('click', () => editCategory(catIndex));
+                
+                categoryCell.appendChild(categoryTitle);
+                categoryCell.appendChild(editCatButton);
+                boardElement.appendChild(categoryCell);
+            });
+
+            // Second, render all the clues, row by row
+            const values = [100, 200, 300, 400, 500];
+            values.forEach(value => {
+                gameData.forEach((categoryData, catIndex) => {
+                    const clueData = categoryData.clues.find(c => c.value === value);
+                    const clueCell = document.createElement('div');
+                    clueCell.className = 'clue';
+
+                    if (clueData) {
+                        clueCell.dataset.state = 'value'; // value | question | answer
+                        clueCell.dataset.value = value;
+                        clueCell.dataset.categoryIndex = catIndex;
+
+                        // The main text content (value, then question, then answer)
+                        const textElement = document.createElement('span');
+                        textElement.textContent = `$${value}`;
+                        
+                        // The container for edit/delete buttons
+                        const editControls = document.createElement('div');
+                        editControls.className = 'edit-controls';
+
+                        const editButton = document.createElement('button');
+                        editButton.textContent = 'Edit';
+                        editButton.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            openEditModal(catIndex, value);
+                        });
+
+                        const deleteButton = document.createElement('button');
+                        deleteButton.textContent = 'Del';
+                        deleteButton.className = 'delete-btn';
+                        deleteButton.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            deleteClue(catIndex, value);
+                        });
+
+                        editControls.appendChild(editButton);
+                        editControls.appendChild(deleteButton);
+
+                        clueCell.appendChild(textElement);
+                        clueCell.appendChild(editControls);
+
+                        // Main click handler for gameplay
+                        clueCell.addEventListener('click', () => handleClueClick(clueCell));
+                    }
+                    boardElement.appendChild(clueCell);
+                });
+            });
+        }
+        
+        // NEW: This function handles the gameplay state transitions for a clue.
+        function handleClueClick(clueCell) {
+            const state = clueCell.dataset.state;
+            if (state === 'answer') return; // Do nothing if already answered
+
+            const catIndex = clueCell.dataset.categoryIndex;
+            const value = parseInt(clueCell.dataset.value);
+            const clueData = gameData[catIndex].clues.find(c => c.value === value);
+            const textElement = clueCell.querySelector('span');
+            
+            if (state === 'value') {
+                textElement.textContent = clueData.question;
+                textElement.classList.add('clue-content');
+                clueCell.dataset.state = 'question';
+            } else if (state === 'question') {
+                textElement.textContent = clueData.answer;
+                clueCell.dataset.state = 'answer';
+                clueCell.classList.add('answered');
+            }
+        }
+
+        function openEditModal(categoryIndex, value) {
+            currentEdit = { categoryIndex, value };
+            const clue = gameData[categoryIndex].clues.find(c => c.value === value);
+            if (clue) {
+                questionInput.value = clue.question;
+                answerInput.value = clue.answer;
+            }
+            modalElement.style.display = 'flex';
+        }
+
+        function closeModal() {
+            modalElement.style.display = 'none';
+        }
+
+        function saveEdit() {
+            const { categoryIndex, value } = currentEdit;
+            const clue = gameData[categoryIndex].clues.find(c => c.value === value);
+            if (clue) {
+                clue.question = questionInput.value;
+                clue.answer = answerInput.value;
+            }
+            closeModal();
+            renderBoard(); // Re-render to show changes
+        }
+
+        // CHANGED: Now takes indices directly, no longer relies on global state
+        function deleteClue(categoryIndex, value) {
+            if (confirm('Are you sure you want to delete this clue?')) {
+                const category = gameData[categoryIndex];
+                const clueIndex = category.clues.findIndex(c => c.value === value);
+                if (clueIndex > -1) {
+                    category.clues.splice(clueIndex, 1);
+                }
+                renderBoard();
+            }
+        }
+
+        function editCategory(catIndex) {
+            const newName = prompt("Enter new category name:", gameData[catIndex].category);
+            if (newName && newName.trim() !== '') {
+                gameData[catIndex].category = newName.trim().toUpperCase();
+                renderBoard();
+            }
+        }
+
+        // NEW: Event listeners for modal buttons
+        document.getElementById('save-edit-btn').addEventListener('click', saveEdit);
+        document.getElementById('cancel-edit-btn').addEventListener('click', closeModal);
+
+        // Initial Render
+        renderBoard();
+    </script>
+</body>
+</html>
